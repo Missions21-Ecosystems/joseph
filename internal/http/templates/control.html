@@ -1,0 +1,38 @@
+{{define "requests"}}{{$s := .}}<div id="requests">{{with .Control.Running}}{{range .Requests}}{{$r := .}}
+<form id="q-{{.ID}}" class="request" method="post" action="/sessions/{{$s.ID}}/requests/{{.ID}}" data-ignore-morph>
+{{if .Questions}}
+{{range $i, $q := .Questions}}<fieldset><legend>{{$q.Question}}</legend>
+{{range $q.Options}}<label><input type="{{if $q.Multi}}checkbox{{else}}radio{{end}}" name="answer{{$i}}" value="{{.Label}}"> <span>{{.Label}}{{with .Description}}<small>{{.}}</small>{{end}}</span></label>{{end}}
+<input type="text" name="answer{{$i}}other" placeholder="Or type your own answer" aria-label="Your own answer to: {{$q.Question}}"></fieldset>{{end}}
+<div class="buttons"><button name="decision" value="allow">Send answer</button><button name="decision" value="deny" class="plain">Skip</button></div>
+{{else}}
+<h2>{{if .Plan}}Claude has a plan for you{{else}}Allow {{.Tool}}?{{end}}</h2>
+{{with .Summary}}<p>{{.}}</p>{{end}}
+{{if .Plan}}<div class="md body">{{md .Body}}</div>{{else}}<pre class="body">{{.Body}}</pre>{{end}}
+<input type="text" name="words" placeholder="If not: what should Claude do instead?" aria-label="What should Claude do instead">
+<div class="buttons"><button name="decision" value="allow">{{if .Plan}}Approve the plan{{else}}Approve{{end}}</button><button name="decision" value="deny" class="plain">Deny</button></div>
+{{end}}</form>{{end}}{{end}}</div>{{end}}
+
+{{define "running"}}<div id="running">{{if .Control.Running}}{{if or .Control.Running.Busy (eq .Overall.State "working")}}<form method="post" action="/sessions/{{.ID}}/stop"><button class="stop">{{icon "stop"}} Stop</button></form>{{end}}
+<form method="post" action="/sessions/{{.ID}}/close"><button class="link">Close session</button></form>{{end}}</div>{{end}}
+
+{{define "modes"}}<label class="pick">{{icon "shield"}}<select name="mode" aria-label="When Claude asks first">
+<option value="ask">Ask before commands and edits</option>
+<option value="edits">Ask before commands</option>
+<option value="auto">Auto mode, my own settings</option>
+</select></label>{{end}}
+
+{{define "compose-box"}}<div class="previews" hidden></div>
+<textarea name="text" rows="3" placeholder="{{.}}" aria-label="Message to Claude"></textarea>{{end}}
+
+{{define "photo-button"}}<label class="photo" title="Add photos, or paste them into the box">{{icon "plus"}}<input type="file" name="photos" accept="image/png,image/jpeg,image/gif,image/webp" multiple aria-label="Add photos"></label>{{end}}
+
+{{define "compose"}}{{if not .Control.On}}<p class="note">Joseph only watches while other computers can reach it.</p>
+{{else}}<form class="compose" method="post" enctype="multipart/form-data" action="/sessions/{{.ID}}/prompt">
+{{template "compose-box" (or (and .Control.Running "Message Claude") "Continue this conversation in Joseph")}}
+<div class="bar">{{template "photo-button"}}{{if not .Control.Running}}{{template "modes"}}{{end}}<span class="gap"></span><button class="send" aria-label="Send" title="Send (Enter)">{{icon "up"}}<span>Send</span></button></div>
+</form>
+{{if not .Control.Connected}}<p class="note">Joseph's runner on {{.Host}} isn't on, so messages can't be sent.</p>{{else if and (not .Control.Running) (not .EndedAt)}}<p class="note">If this session is open in VS Code or a terminal, close it there first.</p>{{end}}{{end}}{{end}}
+
+{{define "problem"}}{{template "head"}}<title>Not done · Joseph</title></head>
+<body>{{template "nav"}}<main class="narrow"><p class="error" role="alert">{{.Text}}</p><p><a href="{{.Back}}">Go back</a></p></main></body></html>{{end}}

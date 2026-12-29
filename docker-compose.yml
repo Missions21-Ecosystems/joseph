@@ -1,0 +1,35 @@
+services:
+  joseph:
+    build:
+      context: .
+      args:
+        VERSION: ${JOSEPH_VERSION:-dev}
+        GIT_COMMIT: ${JOSEPH_GIT_COMMIT:-unknown}
+        BUILD_TIME: ${JOSEPH_BUILD_TIME:-unknown}
+    restart: unless-stopped
+    ports:
+      # This machine only, unless .env sets JOSEPH_BIND=0.0.0.0 for the network.
+      - "${JOSEPH_BIND:-127.0.0.1}:${JOSEPH_HOST_PORT:-10031}:10031"
+    environment:
+      JOSEPH_DB_PATH: /data/joseph.db
+      JOSEPH_ADDR: ":10031"
+      # Tells Joseph who can reach it: it runs sessions only on 127.0.0.1.
+      JOSEPH_BIND: ${JOSEPH_BIND:-127.0.0.1}
+      JOSEPH_PASSWORD: ${JOSEPH_PASSWORD:?run make env}
+      JOSEPH_HOOK_TOKEN: ${JOSEPH_HOOK_TOKEN:?run make env}
+      JOSEPH_NAME: ${JOSEPH_NAME:-}
+      JOSEPH_HOST: ${JOSEPH_HOST:-}
+      JOSEPH_KEEP_DAYS: ${JOSEPH_KEEP_DAYS:-365}
+    volumes:
+      - joseph_data:/data
+
+volumes:
+  joseph_data:
+
+networks:
+  default:
+    ipam:
+      config:
+        # A small fixed range, so Joseph starts even when Docker's automatic
+        # ones are used up.
+        - subnet: 10.241.43.0/28

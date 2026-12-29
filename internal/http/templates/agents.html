@@ -1,0 +1,119 @@
+{{define "agents-head"}}{{template "head"}}<link rel="stylesheet" href="{{asset "agents.css"}}"><link rel="stylesheet" href="{{asset "chroma.css"}}"><script src="{{asset "panels.js"}}"></script><script src="{{asset "compose.js"}}" defer></script>{{end}}
+
+{{define "side-shell"}}<div class="side" id="sidebar">
+<a class="new" href="/agents">{{icon "plus"}} New Session</a>
+<div class="find"><strong>Sessions</strong><label>{{icon "search"}}<input type="search" placeholder="Search" aria-label="Search sessions" data-bind:find></label></div>
+{{template "side" .}}
+<nav class="foot"><a href="/">Board</a><a href="/history">History</a><a href="{{source}}" title="Joseph's source code, AGPLv3">Source</a><form method="post" action="/logout"><button class="link">Sign out</button></form></nav>
+</div>
+<div class="sash" data-sash="side" role="separator" aria-orientation="vertical" aria-label="Resize the sessions panel" aria-controls="sidebar" tabindex="0"></div>{{end}}
+
+{{define "side"}}{{$c := .Current}}<div id="side" class="sessions">
+{{range .Groups}}<details id="{{rowid "group" .Name}}" open data-keep data-preserve-attr="open"><summary>{{icon "folder"}} {{.Name}}</summary>{{range .Sessions}}{{template "side-row" (row . $c)}}{{end}}</details>{{end}}
+{{if .Done}}<details id="side-done" data-keep data-preserve-attr="open"><summary>{{icon "done"}} Done</summary>{{range .Done}}{{template "side-row" (row . $c)}}{{end}}</details>{{end}}
+</div>{{end}}
+
+{{define "side-row"}}{{$o := .Overall}}<a id="g-{{.ID}}" class="row {{$o.State}}{{if .Current}} current{{end}}" href="/agents/{{.ID}}"{{if .Current}} aria-current="page"{{end}} title="{{title .Session}}" data-show="!$find || el.textContent.toLowerCase().includes($find.toLowerCase())" data-preserve-attr="style">
+<i></i><span class="t">{{title .Session}}</span>
+<small>{{icon "folder"}}{{if ne $o.State "ended"}}<b>{{label $o.State}}</b> {{end}}{{ago .SeenAt}}</small></a>{{end}}
+
+{{define "agents-side"}}{{template "side" .Side}}{{end}}
+
+{{define "toggle-side"}}<button class="tool" type="button" data-panel="side" title="Sessions panel (Ctrl+B)" aria-label="Sessions panel" aria-controls="sidebar">{{icon "left"}}</button>{{end}}
+
+{{define "right-sash"}}<div class="sash" data-sash="right" role="separator" aria-orientation="vertical" aria-label="Resize the files panel" aria-controls="files" tabindex="0"></div>{{end}}
+
+{{define "file-tabs"}}<div class="tabs open"><button data-class:on="!$show" data-on:click="$show = ''">{{icon "chat"}} {{.}}</button><div id="tabs"></div></div>{{end}}
+
+{{define "agents"}}{{template "agents-head"}}<title>New session · Joseph</title></head>
+<body class="agents" data-signals="{find: '', open: [], show: ''}" data-init="@get('/agents/stream', {retry: 'always'})">
+{{template "side-shell" .Side}}
+<main class="center" data-class="{has: $open.length > 0, reading: !!$show}">
+<div class="corner">{{template "toggle-side"}}</div>
+{{if .Machines}}<div class="strip"><button class="tool" type="button" data-panel="right" data-tab="files" title="Files (Ctrl+Alt+B)" aria-label="Files" aria-controls="files" data-on:click="@get('/agents/files?where=' + encodeURIComponent(document.getElementById('where').value))">{{icon "files"}}</button>
+<button class="tool" type="button" data-panel="right" data-tab="usage" title="Usage" aria-label="Usage" aria-controls="files" data-on:click="@get('/agents/usage?where=' + encodeURIComponent(document.getElementById('where').value))">{{icon "usage"}}</button></div>{{end}}
+{{template "file-tabs" "New session"}}
+<div class="hello">
+<h1>What are we building{{with .Name}}, {{.}}{{end}}?</h1>
+{{if not .On}}<p class="note">Joseph only watches while other computers can reach it.</p>
+{{else if not .Machines}}<p class="note">To start sessions here, turn on the runner on this computer: <code>josephctl runner install</code></p>
+{{else}}{{$many := gt (len .Machines) 1}}<form class="compose tabbed" method="post" enctype="multipart/form-data" action="/new">
+<div class="chips">{{if not $many}}<span class="pick">{{icon "computer"}} This Computer</span>{{end}}
+<label class="pick">{{icon "folder"}}<select id="where" name="where" aria-label="Folder">{{range .Machines}}{{$m := .}}{{$h := .Host}}{{range .Folders}}<option value="{{$h}} {{.}}">{{if $many}}{{$h}} · {{end}}{{home .}}{{if not ($m.Trusts .)}} (not trusted yet){{end}}</option>{{end}}{{end}}</select></label></div>
+<div class="box">{{template "compose-box" "Pitch your idea"}}
+<div class="bar">{{template "photo-button"}}{{template "modes"}}<span class="gap"></span>
+<label class="pick">{{icon "spark"}}<select name="model" aria-label="Model"><option value="">My usual model</option><option value="opus">Claude Opus</option><option value="sonnet">Claude Sonnet</option><option value="haiku">Claude Haiku</option></select></label>
+<button class="send" aria-label="Start" title="Start (Enter)">{{icon "up"}}<span>Start</span></button></div></div>
+</form>{{end}}
+</div><div id="doc"></div></main>
+{{if .Machines}}{{template "right-sash"}}<aside class="right" id="files" data-on:change__window="if (evt.target.id === 'where') { $open = []; $show = ''; @get('/agents/files?where=' + encodeURIComponent(evt.target.value)) }"><div id="panel" data-tab="files" data-init="@get('/agents/files?where=' + encodeURIComponent(document.getElementById('where').value))"><p class="note">Loading…</p></div></aside>{{end}}
+</body></html>{{end}}
+
+{{define "agent"}}{{template "agents-head"}}<title>{{title .Session}} · Joseph</title></head>
+<body class="agents one" data-signals="{find: '', open: [], show: ''}" data-init="@get('/agents/{{esc .ID}}/stream', {retry: 'always'})">
+{{template "side-shell" .Side}}
+<main class="center" data-class="{has: $open.length > 0, reading: !!$show}" data-init="const kept = JSON.parse(sessionStorage.getItem('tabs ' + location.pathname) || '{}'); $open = kept.open || []; $show = kept.show || ''; if ($open.length) { @get('/agents/{{esc .ID}}/docs') }">
+<header>{{template "toggle-side"}}<a class="back" href="/agents">‹ Sessions</a>{{template "agent-title" .}}
+<div class="strip"><button class="tool" type="button" data-panel="right" data-tab="changes" title="Changes" aria-label="Changes" aria-controls="files" data-on:click="@get('/agents/{{esc .ID}}/changes')">{{icon "changes"}}</button>
+<button class="tool" type="button" data-panel="right" data-tab="files" title="Files" aria-label="Files" aria-controls="files" data-on:click="@get('/agents/{{esc .ID}}/files')">{{icon "files"}}</button>
+<button class="tool" type="button" data-panel="right" data-tab="usage" title="Usage" aria-label="Usage" aria-controls="files" data-on:click="@get('/agents/{{esc .ID}}/usage')">{{icon "usage"}}</button></div></header>
+{{template "file-tabs" "Conversation"}}
+<div class="scroll">{{template "talk" .}}{{template "requests" .}}</div>
+<div class="under" data-effect="sessionStorage.setItem('tabs ' + location.pathname, JSON.stringify({open: $open, show: $show}))">{{template "running" .}}{{template "compose" .}}</div>
+<div id="doc"></div>
+</main>
+{{template "right-sash"}}<aside class="right" id="files"><div id="panel" data-tab="changes" data-init="@get('/agents/{{esc .ID}}/changes')"><p class="note">Loading…</p></div></aside>
+</body></html>{{end}}
+
+{{define "agent-title"}}{{$o := .Overall}}<div id="agent-title" class="{{$o.State}}"><h1 title="{{title .Session}}">{{title .Session}}</h1><small><b>{{label $o.State}}</b> · {{.CurrentDir}}{{with .Branch}} · {{.}}{{end}}{{with .Model}} · {{model .}}{{end}}</small></div>{{end}}
+
+{{define "agent-live"}}{{template "side" .Side}}
+{{template "agent-title" .}}
+{{template "talk" .}}
+{{template "requests" .}}
+{{template "running" .}}{{end}}
+
+{{define "talk"}}{{$o := .Overall}}<div id="talk">
+{{with .Note}}<p class="note">{{.}}</p>{{end}}
+{{range .Blocks}}{{if eq .Kind "prompt"}}<div id="{{.ID}}" class="mine">{{.Text}}</div>
+{{else if eq .Kind "said" "done"}}<div id="{{.ID}}" class="md">{{md .Text}}</div>
+{{else if eq .Kind "tool"}}{{if gt (len .Tools) 1}}<details id="{{.ID}}" class="tools" data-preserve-attr="open"><summary>{{icon "chevron"}} {{len .Tools}} steps</summary>{{range .Tools}}<p>{{.}}</p>{{end}}</details>{{else}}<p id="{{.ID}}" class="tools">{{index .Tools 0}}</p>{{end}}
+{{else}}<p id="{{.ID}}" class="event {{.Kind}}">{{.Text}}</p>{{end}}{{end}}
+{{if eq $o.State "working"}}<p id="busy" class="busy">{{$o.Detail}}</p>{{end}}
+</div>{{end}}
+
+{{define "panel"}}{{$v := .}}<div id="panel" data-tab="{{.Tab}}"{{if eq .Tab "changes"}} data-on-interval__duration.10s="document.hidden || document.documentElement.classList.contains('no-right') || @get({{.To "changes"}})"{{else if eq .Tab "usage"}} data-on-interval__duration.60s="document.hidden || document.documentElement.classList.contains('no-right') || @get({{.To "usage"}})"{{end}}>
+<div class="tabs">{{if .Base}}<button class="{{if eq .Tab "changes"}}on{{end}}" data-on:click="@get({{.To "changes"}})">{{icon "changes"}} Changes</button>
+{{end}}<button class="{{if eq .Tab "files"}}on{{end}}" data-on:click="@get({{.To "files"}})">{{icon "files"}} Files</button>
+<button class="{{if eq .Tab "usage"}}on{{end}}" data-on:click="@get({{.To "usage"}})">{{icon "usage"}} Usage</button></div>
+{{if .Problem}}<p class="note">{{.Problem}}</p>
+{{else if eq .Tab "usage"}}{{with .Usage}}{{template "usage" $v}}{{else}}<p class="note">Update josephctl on this computer to see usage: make install</p>{{end}}
+{{else if eq .Tab "files"}}<div class="tree"><details open><summary title="{{.Folder}}">{{icon "chevron"}}{{base .Folder}}</summary><ul>{{template "rows" .}}</ul></details></div>
+{{else}}{{range diffs .Diff}}<details id="{{rowid "diff" .Name}}" class="diff" open data-preserve-attr="open"><summary>{{icon "chevron"}}<button title="Open {{.Name}}" data-on:click="{{template "open-file" (opens $v .Name)}}">{{.Name}}</button><span class="n"><b class="plus">+{{.Plus}}</b> <b class="minus">−{{.Minus}}</b></span></summary><pre>{{range .Lines}}<span class="{{.Class}}">{{.Text}}
+</span>{{end}}</pre></details>{{end}}
+{{if .Files}}<div class="tree"><details open><summary>{{icon "chevron"}}New files</summary><ul>{{range .Files}}<li><button title="{{.Name}}" data-on:click="{{template "open-file" (opens $v .Name)}}">{{ficon .Name}}{{.Name}}</button></li>{{end}}</ul></details></div>{{end}}
+{{if and (not .Diff) (not .Files)}}<p class="note">No changes since the last commit.</p>{{end}}{{end}}
+</div>{{end}}
+
+{{define "usage"}}{{$top := .Top}}{{with .Usage}}<div class="stats">
+<h2>Your plan</h2>
+{{range .Limits}}<div class="limit{{if ge .Percent 80}} high{{end}}"><p><span>{{.Name}}</span><b>{{.Percent}}% used</b></p><progress max="100" value="{{.Percent}}" aria-label="{{.Name}}"></progress>{{with .Note}}<small>{{.}}</small>{{end}}</div>
+{{else}}<p class="note">{{or .Problem "Claude Code didn't list any limits."}}</p>{{end}}
+{{with .Session}}<h2>This session</h2>
+<dl><dt>Requests</dt><dd>{{.Requests}}</dd><dt>Output tokens</dt><dd>{{short .Output}}</dd><dt>New input</dt><dd>{{short .Input}}</dd><dt>Cached input</dt><dd>{{short .Cached}}</dd></dl>{{end}}
+<h2>Output tokens a day</h2>
+<table class="days">{{range .Days}}<tr title="{{.Requests}} requests, {{short .Output}} output, {{short .Input}} new input, {{short .Cached}} cached input"><th scope="row">{{day .Name}}</th><td><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect width="{{width .Output $top}}" height="8"/></svg></td><td>{{short .Output}}</td></tr>{{end}}</table>
+<h2>By model, last 7 days</h2>
+{{if .Models}}<table class="models"><tr><th scope="col">Model</th><th scope="col">Requests</th><th scope="col">Output</th><th scope="col">New input</th><th scope="col">Cached</th></tr>{{range .Models}}<tr><th scope="row">{{model .Name}}</th><td>{{.Requests}}</td><td>{{short .Output}}</td><td>{{short .Input}}</td><td>{{short .Cached}}</td></tr>{{end}}</table>{{else}}<p class="note">Nothing in the last 7 days.</p>{{end}}
+{{with .Notes}}<h2>More from Claude Code</h2><pre>{{.}}</pre>{{end}}
+<p class="note">Plan limits cover everything you do with Claude. Tokens are counted from the sessions on this computer.</p>
+</div>{{end}}{{end}}
+
+{{define "open-file"}}evt.preventDefault(); $open = $open.includes({{.Path}}) ? $open : [...$open, {{.Path}}]; $show = {{.Path}}; @get({{.Docs}}){{end}}
+
+{{define "rows"}}{{$v := .}}{{range .Rows}}{{if .Dir}}<li id="{{rowid .Path}}"><button data-on:click="@get({{.Link}})">{{icon "chevron"}}{{.Name}}</button></li>{{else}}<li><button title="{{.Path}}" data-on:click="{{template "open-file" (opens $v .Path)}}">{{ficon .Name}}{{.Name}}</button></li>{{end}}{{else}}<li class="none">Empty</li>{{end}}{{end}}
+
+{{define "folder"}}<li id="{{rowid .Path}}"><details open><summary>{{icon "chevron"}}{{base .Path}}</summary>{{if .Problem}}<p class="note">{{.Problem}}</p>{{else}}<ul>{{template "rows" .}}</ul>{{end}}</details></li>{{end}}
+
+{{define "docs"}}{{$v := .}}<div id="tabs">{{range .Open}}<span class="tab{{if eq . $v.Show}} on{{end}}"><button title="{{.}}" data-on:click="{{template "open-file" (tab $v .)}}">{{ficon .}} {{base .}}</button><button class="x" aria-label="Close {{base .}}" data-on:click="$open = $open.filter(p => p !== {{.}}); $show = $show === {{.}} ? '' : $show; @get({{$v.Docs}})">{{icon "close"}}</button></span>{{end}}</div>
+<div id="doc">{{if .Shown}}<p class="path">{{home .Show}}</p>{{if .Problem}}<p class="note">{{.Problem}}</p>{{else if .Raw}}<img src="{{.Raw}}" alt="{{base .Show}}">{{else}}{{if .Clipped}}<p class="note">Only the first 1 MB is shown.</p>{{end}}{{.Code}}{{end}}{{end}}</div>{{end}}

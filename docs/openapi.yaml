@@ -1,0 +1,179 @@
+openapi: 3.1.0
+info:
+  title: Joseph
+  version: 0.3.0
+  description: What josephctl uses to report Claude Code sessions.
+paths:
+  /health:
+    get:
+      summary: Is Joseph up, and which version
+      security: []
+      responses:
+        "200": {description: Running}
+        "503": {description: The database can't be read}
+  /api/v1/events:
+    post:
+      summary: Report one Claude Code hook event
+      description: Events of one session must arrive in order. Text is masked and clipped again on arrival.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Event"}
+      responses:
+        "204": {description: Recorded}
+        "400": {description: "Not JSON, over 64 KB, or session_id or name is missing"}
+        "401": {description: Wrong or missing hook token}
+  /api/v1/sessions/{id}:
+    put:
+      summary: Add a session from before Joseph was connected
+      description: >-
+        Safe to repeat. A session the hooks have reported only gets its beginning and a missing title.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Past"}
+      responses:
+        "204": {description: Saved}
+        "400": {description: "Not JSON, over 64 KB, or the times are missing or the wrong way round"}
+        "401": {description: Wrong or missing hook token}
+  /api/v1/sessions/{id}/messages:
+    post:
+      summary: Add what Claude said, or a problem, to a session the runner runs
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Message"}
+      responses: &saved
+        "204": {description: Saved}
+        "400": {description: Not JSON or too large}
+        "401": {description: Wrong or missing hook token}
+        "403": {description: Joseph only watches here}
+        "404": {description: Unknown session}
+  /api/v1/runners/{host}:
+    put:
+      summary: Tell Joseph what a runner has running and where it may start sessions
+      parameters:
+        - {name: host, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Runner"}
+      responses: *saved
+  /api/v1/runners/{host}/next:
+    get:
+      summary: Wait up to 25 seconds for the next command
+      description: A command is sent again until the runner asks with its ID in done.
+      parameters:
+        - {name: host, in: path, required: true, schema: {type: string}}
+        - {name: done, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: A command
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Command"}
+        "204": {description: Nothing yet}
+        "401": {description: Wrong or missing hook token}
+        "403": {description: Joseph only watches here}
+        "404": {description: "Unknown runner: report first"}
+  /api/v1/runners/{host}/views/{command}:
+    post:
+      summary: Answer a look command
+      parameters:
+        - {name: host, in: path, required: true, schema: {type: string}}
+        - {name: command, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, description: "domain.View in internal/domain/control.go"}
+      responses: *saved
+security:
+  - hookToken: []
+components:
+  securitySchemes:
+    hookToken: {type: http, scheme: bearer, description: JOSEPH_HOOK_TOKEN}
+  schemas:
+    Message:
+      type: object
+      properties:
+        text: {type: string}
+        problem: {type: boolean, description: Something went wrong; otherwise Claude said it}
+        ended: {type: boolean, description: The session no longer runs}
+    Runner:
+      type: object
+      properties:
+        folders: {type: array, items: {type: string}}
+        untrusted: {type: array, items: {type: string}, description: "Those of folders not trusted in Claude Code"}
+        sessions:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string}
+              busy: {type: boolean}
+              requests: {type: array, items: {type: object, description: "domain.Request: a permission, question or plan"}}
+    Command:
+      type: object
+      required: [id, kind, session_id]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [start, prompt, stop, decide, close, look]}
+        session_id: {type: string}
+        folder: {type: string}
+        model: {type: string}
+        mode: {type: string, enum: [ask, edits, auto]}
+        text: {type: string}
+        images: {type: array, items: {type: object, properties: {type: {type: string}, data: {type: string, format: byte}}}}
+        request_id: {type: string}
+        allow: {type: boolean}
+        answers: {type: object, additionalProperties: {type: string}}
+        look: {type: string, enum: [conversation, changes, files, file, usage]}
+        path: {type: string}
+    Past:
+      type: object
+      required: [started_at, seen_at]
+      properties:
+        host: {type: string}
+        project: {type: string}
+        current_dir: {type: string, description: Repository or folder it ended in}
+        branch: {type: string}
+        title: {type: string}
+        prompt: {type: string, description: The last thing a person asked}
+        model: {type: string}
+        message: {type: string, description: Claude's last words}
+        started_at: {type: string, format: date-time}
+        seen_at: {type: string, format: date-time}
+        open: {type: boolean, description: Claude Code still has it running}
+    Event:
+      type: object
+      required: [session_id, name]
+      properties:
+        session_id: {type: string}
+        name: {type: string, description: Claude Code's hook_event_name, examples: [PreToolUse]}
+        host: {type: string}
+        project: {type: string, description: Repository or folder name}
+        branch: {type: string}
+        agent_id: {type: string, description: Set when a subagent sent it}
+        agent_type: {type: string}
+        title: {type: string}
+        model: {type: string}
+        prompt: {type: string, description: Empty when Claude Code started the turn itself}
+        tool: {type: string}
+        detail: {type: string, description: What the tool call is about}
+        kind: {type: string, description: "Notification type, start source or error type"}
+        message: {type: string, description: Claude's closing words}
+        background:
+          type: object
+          description: Work left running when a turn ended. Leave out when unknown.
+          properties:
+            agents: {type: integer}
+            other: {type: integer}

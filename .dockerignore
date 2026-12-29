@@ -1,0 +1,10 @@
+.git
+.env
+.claude/
+.vscode/
+bin/
+tmp/
+docs/
+*.db
+*.db-wal
+*.db-shm

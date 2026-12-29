@@ -1,0 +1,9 @@
+{{define "history"}}{{template "head"}}<title>History · Joseph</title></head>
+<body>{{template "nav"}}<main class="narrow">
+<h1>History</h1>
+{{if .Sessions}}<ul class="list">{{range .Sessions}}{{template "past" .}}{{end}}
+</ul>{{with .Older}}<p><a href="/history?before={{.}}">Older sessions</a></p>{{end}}{{else}}<p class="empty">Nothing yet.</p>{{end}}
+</main></body></html>{{end}}
+
+{{define "past"}}{{$o := .Overall}}<li><a href="/sessions/{{.ID}}"><strong>{{or .Project "Session"}}</strong> <span>{{.Host}}</span><b>{{label $o.State}} · {{age .SeenAt}} ago</b>
+{{if or .Title .Task}}<p>{{title .}}</p>{{end}}</a></li>{{end}}

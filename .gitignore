@@ -1,0 +1,13 @@
+/tmp/
+
+/bin/
+/josephd
+/josephctl
+
+*.db
+*.db-wal
+*.db-shm
+/data/
+.env
+.vscode/
+.claude/*

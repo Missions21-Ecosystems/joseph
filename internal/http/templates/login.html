@@ -1,0 +1,13 @@
+{{define "login"}}{{template "head"}}<title>Sign in · Joseph</title></head>
+<body><main class="login">
+<h1>Joseph</h1>
+<form method="post" action="/login">
+<input type="hidden" name="next" value="{{.Next}}">
+<input type="text" name="username" value="joseph" autocomplete="username" hidden>
+<label for="password">Password</label>
+<input id="password" type="password" name="password" autocomplete="current-password" required autofocus>
+{{if .Wrong}}<p class="error" role="alert">That password isn't right.</p>{{end}}
+<button>Sign in</button>
+</form>
+<p class="note"><a href="{{source}}">Source code</a>, AGPLv3</p>
+</main></body></html>{{end}}

@@ -1,0 +1,21 @@
+{{define "board"}}{{template "head"}}<title id="title">{{.Title}}</title></head>
+<body data-init="@get('/stream', {retry: 'always'})">{{template "nav"}}{{template "board-main" .}}</body></html>{{end}}
+
+{{define "board-live"}}<title id="title">{{.Title}}</title>
+{{template "board-main" .}}{{end}}
+
+{{define "board-main"}}<main id="board">
+{{if .Sessions}}<div class="cards">{{range .Sessions}}{{template "card" .}}{{end}}</div>
+{{else}}<p class="empty">No open sessions.</p>{{end}}
+{{if .Recent}}<section class="recent"><h2>Recently closed</h2><ul class="list">{{range .Recent}}{{template "past" .}}{{end}}</ul><p><a href="/history">All sessions</a></p></section>{{end}}
+</main>{{end}}
+
+{{define "card"}}{{$o := .Overall}}<article id="s-{{.ID}}" class="card {{$o.State}}">
+<header><a href="/sessions/{{.ID}}">{{or .Project "Session"}}</a> <span>{{.Host}}</span>
+<b>{{label $o.State}} · {{age $o.Since}}</b></header>
+{{if or .Title .Task}}<p class="task">{{title .}}</p>{{end}}
+{{if and (eq $o.State "done") .LastMessage}}<p class="said">{{plain .LastMessage}}</p>{{else}}<p class="detail">{{$o.Detail}}</p>{{end}}
+{{if quiet .}}<p class="note">Nothing heard for {{age .SeenAt}}</p>{{end}}
+{{if .Background}}<p class="note">{{count .Background "background task"}} still running</p>{{end}}
+{{if .Agents}}<ul>{{range .Agents}}<li class="{{.State}}"><strong>{{.Type}}</strong> <b>{{label .State}} · {{age .Since}}</b><br><span class="detail">{{.Detail}}</span></li>{{end}}</ul>{{end}}
+</article>{{end}}

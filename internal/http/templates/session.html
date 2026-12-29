@@ -1,0 +1,25 @@
+{{define "session"}}{{template "head"}}<title>{{or .Project "Session"}} · Joseph</title><script src="{{asset "compose.js"}}" defer></script></head>
+<body data-init="@get('/sessions/{{esc .ID}}/stream', {retry: 'always'})">{{template "nav"}}<div class="narrow page">{{template "session-main" .}}{{template "compose" .}}{{template "session-timeline" .}}</div></body></html>{{end}}
+
+{{define "session-live"}}{{template "session-main" .}}
+{{template "session-timeline" .}}{{end}}
+
+{{define "session-main"}}<main id="session">
+{{template "card" .Session}}
+<dl>
+{{if and .CurrentDir (ne .CurrentDir .Project)}}<dt>Working in</dt><dd>{{.CurrentDir}}</dd>{{end}}
+{{with .Branch}}<dt>Branch</dt><dd>{{.}}</dd>{{end}}
+{{with .Model}}<dt>Model</dt><dd>{{model .}}</dd>{{end}}
+<dt>Started</dt><dd>{{date .StartedAt}}, {{age .StartedAt}} ago</dd>
+</dl>
+{{if .Control.On}}<p><a href="{{.Control.Page}}">Open in the Agents view</a></p>{{end}}
+{{if and (ne .State "ended") (not .Control.Running)}}<form method="post" action="/sessions/{{.ID}}/clear"><button class="link">Clear from the board</button></form>{{end}}
+{{template "running" .}}{{template "requests" .}}
+</main>{{end}}
+
+{{define "session-timeline"}}<section id="timeline">
+<h2>Timeline</h2>
+<ol class="timeline">{{range .Entries}}
+<li class="{{.Kind}}"><time datetime="{{utc .At}}">{{age .At}} ago</time><span>{{with .Agent}}<strong>{{.}}</strong> {{end}}{{if eq .Kind "done"}}{{plain .Text}}{{else if ne .Kind "said"}}{{.Text}}{{end}}</span>{{if eq .Kind "said"}}<div class="md">{{md .Text}}</div>{{end}}</li>{{end}}
+</ol>
+</section>{{end}}
